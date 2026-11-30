@@ -86,6 +86,7 @@ export function TransitionsTab({ state }: { state: any }) {
             onRemoveScript={mutations.removeTransitionScript}
             onUpdateSchema={mutations.updateTransitionSchema}
             onUpdateMapping={mutations.updateTransitionMapping}
+            onUpdateTransitionBinding={mutations.updateTransitionBinding}
             onRemoveMapping={mutations.removeTransitionMapping}
             onUpdateMappingScripts={mutations.updateTransitionMappingScripts}
             onUpdateEvent={mutations.updateTransitionEvent}
@@ -107,6 +108,7 @@ export function TransitionsTab({ state }: { state: any }) {
             onUpdateTaskVariableKey={mutations.updateTaskVariableKey}
             onUpdateTaskMapping={mutations.updateTaskMapping}
             onRemoveTaskMapping={mutations.removeTaskMapping}
+            onUpdateTaskBinding={mutations.updateTaskBinding}
             onUpdateTaskMappingScripts={mutations.updateTaskMappingScripts}
             onUpdateTaskErrorBoundary={mutations.updateTaskErrorBoundary}
             onSyncTaskRef={mutations.syncTaskRef}

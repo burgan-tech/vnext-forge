@@ -9,6 +9,7 @@ import {
 } from '../../../../../modules/save-component/components/SchemaReferenceField';
 import { SchemaRoleWarning } from '../sections/SchemaRoleWarning';
 import type { ScriptCode } from '../../../../../modules/save-component/components/CsxEditorField';
+import type { MappingBindingLike } from '../../../../../modules/save-component/declarative-mapping/declarativeMapping';
 import type { AtomicSavedInfo } from '../../../../../modules/save-component/componentEditorModalTypes';
 import { getLabels, getLabel, getTriggerLabel } from './PropertyPanelHelpers';
 import { Badge, Section, InfoRow, SelectField } from './PropertyPanelShared';
@@ -180,6 +181,30 @@ export function StartNodePanel({ startTransition }: { startTransition: any }) {
     [updateWorkflow],
   );
 
+  const updateStartBinding = useCallback(
+    (updater: (transition: MappingBindingLike) => void) => {
+      updateWorkflow((draft) => {
+        const attributes = draft.attributes as
+          | { startTransition?: MappingBindingLike; start?: MappingBindingLike }
+          | undefined;
+        const st = attributes?.startTransition ?? attributes?.start;
+        if (st) updater(st);
+      });
+    },
+    [updateWorkflow],
+  );
+
+  const updateTaskBinding = useCallback(
+    (taskIndex: number, updater: (binding: MappingBindingLike) => void) => {
+      updateWorkflow((draft: any) => {
+        const st = resolveStart(draft);
+        const task = st?.onExecutionTasks?.[taskIndex];
+        if (task) updater(task);
+      });
+    },
+    [updateWorkflow],
+  );
+
   const updateTaskMappingScripts = useCallback(
     (taskIndex: number, next: ScriptsConfig | undefined) => {
       updateWorkflow((draft: any) => {
@@ -341,6 +366,8 @@ export function StartNodePanel({ startTransition }: { startTransition: any }) {
             (startTransition.mapping as { scripts?: ScriptsConfig } | undefined)?.scripts
           }
           onScriptsChange={updateMappingScripts}
+          transition={startTransition as unknown as MappingBindingLike}
+          onUpdateTransition={updateStartBinding}
         />
 
         {/* On execution tasks */}
@@ -354,6 +381,7 @@ export function StartNodePanel({ startTransition }: { startTransition: any }) {
           onUpdateTaskVariableKey={updateTaskVariableKey}
           onUpdateMapping={updateTaskMapping}
           onRemoveMapping={removeTaskMapping}
+          onUpdateBinding={updateTaskBinding}
           onUpdateMappingScripts={updateTaskMappingScripts}
           onUpdateErrorBoundary={updateTaskErrorBoundary}
           onSyncTaskRef={syncTaskRef}

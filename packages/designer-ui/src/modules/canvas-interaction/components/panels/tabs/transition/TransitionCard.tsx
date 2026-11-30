@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
 import type { ScriptCode } from '../../../../../../modules/save-component/components/CsxEditorField';
+import {
+  updateEventOwner,
+  type MappingBindingLike,
+} from '../../../../../../modules/save-component/declarative-mapping/declarativeMapping';
 import type { SchemaReference } from '../../../../../../modules/save-component/components/SchemaReferenceField';
 import type { DiscoveredVnextComponent } from '@vnext-forge-studio/app-contracts';
 import type { AtomicSavedInfo } from '../../../../../../modules/save-component/componentEditorModalTypes.js';
@@ -21,7 +25,7 @@ import {
 import { TransitionExecutionTasksSection } from './TransitionExecutionTasksSection';
 import { TransitionSchemaSection } from './TransitionSchemaSection';
 import { TransitionSchemasNotAllowed, TransitionSchemasSection } from './TransitionSchemasSection';
-import { TransitionMappingSection } from './TransitionMappingSection';
+import { TransitionMappingSection, TransitionOutputNotAllowed } from './TransitionMappingSection';
 import { TransitionEventSection } from './TransitionEventSection';
 import { TransitionResourceLockSection } from './TransitionResourceLockSection';
 import { TransitionConditionSection } from './TransitionConditionSection';
@@ -58,6 +62,8 @@ export interface TransitionCardProps {
   onUpdateMapping: (index: number, mapping: ScriptCode) => void;
   onRemoveMapping: (index: number) => void;
   onUpdateMappingScripts?: (index: number, scripts: ScriptsConfig | undefined) => void;
+  /** Applies `updater` to the transition (declarative `output` block). Omitted → C# mapping only. */
+  onUpdateTransitionBinding?: (index: number, updater: (transition: MappingBindingLike) => void) => void;
   onUpdateEvent: (index: number, mapping: ScriptCode) => void;
   onRemoveEvent: (index: number) => void;
   onUpdateEventScripts?: (index: number, scripts: ScriptsConfig | undefined) => void;
@@ -85,6 +91,12 @@ export interface TransitionCardProps {
   onUpdateTaskVariableKey?: (transitionIndex: number, taskIndex: number, variableKey: string | undefined) => void;
   onUpdateTaskMapping: (transitionIndex: number, taskIndex: number, mapping: ScriptCode) => void;
   onRemoveTaskMapping: (transitionIndex: number, taskIndex: number) => void;
+  /** Omitted → the binding offers the C# mapping only (no declarative blocks). */
+  onUpdateTaskBinding?: (
+    transitionIndex: number,
+    taskIndex: number,
+    updater: (binding: MappingBindingLike) => void,
+  ) => void;
   onUpdateTaskMappingScripts?: (
     transitionIndex: number,
     taskIndex: number,
@@ -185,6 +197,8 @@ export function TransitionCard({
   onUpdateTaskVariableKey,
   onUpdateTaskMapping,
   onRemoveTaskMapping,
+  onUpdateTaskBinding,
+  onUpdateTransitionBinding,
   onUpdateTaskMappingScripts,
   onUpdateTaskErrorBoundary,
   onSyncTaskRef,
@@ -407,6 +421,9 @@ export function TransitionCard({
             }
             onUpdateMapping={(taskIndex, mapping) => onUpdateTaskMapping(index, taskIndex, mapping)}
             onRemoveMapping={(taskIndex) => onRemoveTaskMapping(index, taskIndex)}
+            onUpdateBinding={
+              onUpdateTaskBinding ? (taskIndex, updater) => onUpdateTaskBinding(index, taskIndex, updater) : undefined
+            }
             onUpdateMappingScripts={
               onUpdateTaskMappingScripts
                 ? (taskIndex, scripts) => onUpdateTaskMappingScripts(index, taskIndex, scripts)
@@ -460,7 +477,16 @@ export function TransitionCard({
                 ? (next) => onUpdateMappingScripts(index, next)
                 : undefined
             }
+            transition={onUpdateTransitionBinding ? (transition as unknown as MappingBindingLike) : undefined}
+            onUpdateTransition={
+              onUpdateTransitionBinding
+                ? (updater) => onUpdateTransitionBinding(index, updater)
+                : undefined
+            }
           />
+        )}
+        {!policy.mapping.visible && transition.output != null && (
+          <TransitionOutputNotAllowed onClear={() => onUpdate(index, 'output', undefined)} />
         )}
 
         {/* Event Mapping */}
@@ -476,6 +502,17 @@ export function TransitionCard({
             onScriptsChange={
               onUpdateEventScripts
                 ? (next) => onUpdateEventScripts(index, next)
+                : undefined
+            }
+            event={
+              onUpdateTransitionBinding
+                ? ((transition.event ?? {}) as unknown as MappingBindingLike)
+                : undefined
+            }
+            onUpdateEvent={
+              onUpdateTransitionBinding
+                ? (updater) =>
+                    onUpdateTransitionBinding(index, (t) => updateEventOwner(t, updater))
                 : undefined
             }
           />

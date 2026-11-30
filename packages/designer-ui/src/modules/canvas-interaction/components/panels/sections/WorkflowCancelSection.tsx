@@ -100,6 +100,7 @@ export function WorkflowCancelSection() {
             onRemoveScript={mutations.removeTransitionScript}
             onUpdateSchema={mutations.updateTransitionSchema}
             onUpdateMapping={mutations.updateTransitionMapping}
+            onUpdateTransitionBinding={mutations.updateTransitionBinding}
             onRemoveMapping={mutations.removeTransitionMapping}
             onUpdateMappingScripts={mutations.updateTransitionMappingScripts}
             onUpdateEvent={mutations.updateTransitionEvent}
@@ -121,6 +122,7 @@ export function WorkflowCancelSection() {
             onUpdateTaskVariableKey={mutations.updateTaskVariableKey}
             onUpdateTaskMapping={mutations.updateTaskMapping}
             onRemoveTaskMapping={mutations.removeTaskMapping}
+            onUpdateTaskBinding={mutations.updateTaskBinding}
             onUpdateTaskMappingScripts={mutations.updateTaskMappingScripts}
             onUpdateTaskErrorBoundary={mutations.updateTaskErrorBoundary}
             onSyncTaskRef={mutations.syncTaskRef}
