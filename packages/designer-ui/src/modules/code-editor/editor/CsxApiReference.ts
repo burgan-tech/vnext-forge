@@ -90,6 +90,13 @@ export const CSX_API_REFERENCE: ApiSection[] = [
       { name: 'SetBody', signature: '(dynamic body)', returnType: 'void', description: 'Sets the HTTP request body.', insertText: 'httpTask.SetBody(new { $1 });' },
       { name: 'SetHeaders', signature: '(Dictionary<string, string?> headers)', returnType: 'void', description: 'Sets HTTP request headers.', insertText: 'httpTask.SetHeaders(new Dictionary<string, string?>\n{\n    $1\n});' },
       { name: 'Method', signature: '', returnType: 'string', description: 'HTTP method (GET/POST/PUT/DELETE/PATCH).', insertText: 'httpTask.Method = "$1";' },
+      { name: 'AddHeader', signature: '(string key, string? value)', returnType: 'void', description: 'Adds or replaces one request header.', insertText: 'httpTask.AddHeader("$1", $2);' },
+      { name: 'RemoveHeader', signature: '(string key)', returnType: 'void', description: 'Removes one request header.', insertText: 'httpTask.RemoveHeader("$1");' },
+      { name: 'SetContentType', signature: '(string? contentType)', returnType: 'void', description: 'Sets the request body Content-Type (ignored for multipart).', insertText: 'httpTask.SetContentType("$1");' },
+      { name: 'SetRawBody', signature: '(string? raw)', returnType: 'void', description: 'Body sent verbatim as UTF-8 text; wins over SetBody when not empty.', insertText: 'httpTask.SetRawBody($1);' },
+      { name: 'AddMultipartFile', signature: '(string name, byte[] content, string? fileName = null, string? contentType = null)', returnType: 'void', description: 'Runtime 0.0.107: adds a multipart file part (bytes sent unchanged). Any part overrides Body, RawBody and the content type.', insertText: 'httpTask.AddMultipartFile("$1", $2, "$3", "$4");' },
+      { name: 'AddMultipartField', signature: '(string name, string? value)', returnType: 'void', description: 'Runtime 0.0.107: adds a UTF-8 text part to a multipart body.', insertText: 'httpTask.AddMultipartField("$1", $2);' },
+      { name: 'ClearMultipart', signature: '()', returnType: 'void', description: 'Runtime 0.0.107: removes every multipart part.', insertText: 'httpTask.ClearMultipart();' },
     ],
   },
   {

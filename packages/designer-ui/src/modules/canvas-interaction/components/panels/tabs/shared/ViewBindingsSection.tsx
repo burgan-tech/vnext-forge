@@ -32,6 +32,14 @@ export interface ViewBindingsSectionProps {
   listIndex?: number;
   /** Description text shown below the section title. */
   description?: string;
+  /**
+   * What the runtime assumes when a binding declares no `loadData`, and the value
+   * new bindings start with. Transitions: `true` (runtime 0.0.107 honours the
+   * declared value and treats an undeclared one as `true`). States: `false`.
+   */
+  defaultLoadData?: boolean;
+  /** Hint shown under the "Load data" checkbox. */
+  loadDataHint?: string;
 }
 
 export function inferViewMode(view: ViewBinding | null | undefined, views: ViewBinding[] | undefined): ViewMode {
@@ -57,7 +65,12 @@ export function ViewBindingsSection({
   listField,
   listIndex,
   description = 'Assign a view. Use rule-based mode for conditional view selection.',
+  defaultLoadData = false,
+  loadDataHint,
 }: ViewBindingsSectionProps) {
+  const effectiveLoadData = (binding: ViewBinding) => binding.loadData ?? defaultLoadData;
+  const newBinding = (): ViewBinding => ({ ...EMPTY_VIEW_BINDING, view: { ...EMPTY_VIEW_REF }, loadData: defaultLoadData });
+
   const [mode, setMode] = useState<ViewMode>(() => inferViewMode(view, views));
 
   const switchMode = useCallback(
@@ -94,7 +107,7 @@ export function ViewBindingsSection({
 
   const toggleSingleLoadData = () => {
     if (!view) return;
-    onUpdateView({ ...view, loadData: !view.loadData });
+    onUpdateView({ ...view, loadData: !effectiveLoadData(view) });
   };
 
   const addSingleExtension = (ext: string) => {
@@ -111,7 +124,7 @@ export function ViewBindingsSection({
   };
 
   const addBinding = () => {
-    onUpdateViews([...views, { ...EMPTY_VIEW_BINDING, view: { ...EMPTY_VIEW_REF } }]);
+    onUpdateViews([...views, newBinding()]);
   };
 
   const removeBinding = (i: number) => {
@@ -154,7 +167,7 @@ export function ViewBindingsSection({
 
   const toggleLoadData = (i: number) => {
     const next = [...views];
-    next[i] = { ...next[i], loadData: !next[i].loadData };
+    next[i] = { ...next[i], loadData: !effectiveLoadData(next[i]) };
     onUpdateViews(next);
   };
 
@@ -223,6 +236,9 @@ export function ViewBindingsSection({
           onUpdateBinding={onUpdateView}
           updateRefField={updateViewRefField}
           toggleLoadData={toggleSingleLoadData}
+          loadDataChecked={view ? effectiveLoadData(view) : defaultLoadData}
+          loadDataHint={loadDataHint}
+          newBinding={newBinding}
           addExtension={addSingleExtension}
           removeExtension={removeSingleExtension}
           onBrowse={() => onBrowseView(null)}
@@ -253,6 +269,8 @@ export function ViewBindingsSection({
               onRemoveRule={() => removeBindingRule(i)}
               onUpdateRuleScripts={(next) => updateBindingRuleScripts(i, next)}
               onToggleLoadData={() => toggleLoadData(i)}
+              loadDataChecked={effectiveLoadData(binding)}
+              loadDataHint={loadDataHint}
               onAddExtension={(ext) => addExtension(i, ext)}
               onRemoveExtension={(ext) => removeExtension(i, ext)}
               onBrowseView={() => onBrowseView(i)}
@@ -282,6 +300,9 @@ function SingleViewMode({
   onUpdateBinding,
   updateRefField,
   toggleLoadData,
+  loadDataChecked,
+  loadDataHint,
+  newBinding,
   addExtension,
   removeExtension,
   onBrowse,
@@ -293,6 +314,9 @@ function SingleViewMode({
   onUpdateBinding: (v: ViewBinding | null) => void;
   updateRefField: (field: keyof ResourceReference, value: string) => void;
   toggleLoadData: () => void;
+  loadDataChecked: boolean;
+  loadDataHint?: string;
+  newBinding: () => ViewBinding;
   addExtension: (ext: string) => void;
   removeExtension: (ext: string) => void;
   onBrowse: () => void;
@@ -321,7 +345,7 @@ function SingleViewMode({
       {!hasView ? (
         <button
           type="button"
-          onClick={() => onUpdateBinding({ ...EMPTY_VIEW_BINDING, view: { ...EMPTY_VIEW_REF } })}
+          onClick={() => onUpdateBinding(newBinding())}
           className="text-secondary-icon hover:text-secondary-foreground inline-flex min-h-0 cursor-pointer items-center gap-1 text-[11px] font-semibold transition-colors">
           <IconPlus />
           Add view manually
@@ -336,12 +360,15 @@ function SingleViewMode({
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
-              checked={binding.loadData ?? false}
+              checked={loadDataChecked}
               onChange={toggleLoadData}
               className="accent-primary size-3.5 cursor-pointer"
             />
             <span className="text-[10px] text-foreground font-medium">Load data</span>
           </label>
+          {loadDataHint && (
+            <p className="text-[10px] text-muted-foreground leading-relaxed">{loadDataHint}</p>
+          )}
 
           <div>
             <label className="text-[10px] font-medium text-muted-foreground mb-1 block">
@@ -477,6 +504,8 @@ function ViewBindingCard({
   onRemoveRule,
   onUpdateRuleScripts,
   onToggleLoadData,
+  loadDataChecked,
+  loadDataHint,
   onAddExtension,
   onRemoveExtension,
   onBrowseView,
@@ -500,6 +529,8 @@ function ViewBindingCard({
   onRemoveRule: () => void;
   onUpdateRuleScripts: (next: ScriptsConfig | undefined) => void;
   onToggleLoadData: () => void;
+  loadDataChecked: boolean;
+  loadDataHint?: string;
   onAddExtension: (ext: string) => void;
   onRemoveExtension: (ext: string) => void;
   onBrowseView: () => void;
@@ -614,12 +645,15 @@ function ViewBindingCard({
           <label className="flex items-center gap-2 cursor-pointer">
             <input
               type="checkbox"
-              checked={binding.loadData ?? false}
+              checked={loadDataChecked}
               onChange={onToggleLoadData}
               className="accent-primary size-3.5 cursor-pointer"
             />
             <span className="text-[10px] text-foreground font-medium">Load data</span>
           </label>
+          {loadDataHint && (
+            <p className="text-[10px] text-muted-foreground leading-relaxed">{loadDataHint}</p>
+          )}
 
           <div>
             <label className="text-[10px] font-medium text-muted-foreground mb-1 block">

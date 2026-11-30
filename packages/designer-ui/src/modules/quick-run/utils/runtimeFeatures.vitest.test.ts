@@ -27,4 +27,10 @@ describe('runtime version gating', () => {
     expect(runtimeSupports('0.0.99', 'fileFunction')).toBe(false);
     expect(runtimeSupports('0.0.100', 'fileFunction')).toBe(true);
   });
+
+  it('gates cancelling a Faulted instance on 0.0.107', () => {
+    expect(runtimeSupports('0.0.106', 'faultedCancel')).toBe(false);
+    expect(runtimeSupports('0.0.107', 'faultedCancel')).toBe(true);
+    expect(runtimeSupports(null, 'faultedCancel')).toBeUndefined();
+  });
 });

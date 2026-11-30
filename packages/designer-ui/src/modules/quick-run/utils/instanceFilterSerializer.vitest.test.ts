@@ -213,3 +213,26 @@ describe('runtime value limits', () => {
     expect(result.filterError).toBeUndefined();
   });
 });
+
+describe('instance id filter (runtime 0.0.107 uuid match)', () => {
+  const id = '3f2504e0-4f89-11d3-9a0c-0305e82c3301';
+
+  it('offers only the operators the runtime accepts on id', () => {
+    expect(INSTANCE_FIELDS.find((f) => f.value === 'id')?.type).toBe('uuid');
+    expect(getOperatorsForFieldType('uuid')).toEqual(['eq', 'ne', 'in', 'nin', 'isNull']);
+  });
+
+  it('sends a uuid value unchanged', () => {
+    expect(parse(inst('id', 'eq', id))).toEqual({ id: { eq: id } });
+    expect(parse(inst('id', 'in', `${id}, ${id.toUpperCase()}`))).toEqual({ id: { in: [id, id.toUpperCase()] } });
+  });
+
+  it('rejects a value that is not a uuid before it reaches the runtime', () => {
+    expect(serializeCondition(inst('id', 'eq', 'abc')).error).toMatch(/not a valid instance id/);
+    expect(serializeCondition(inst('id', 'in', `${id}, nope`)).error).toMatch(/not a valid instance id/);
+  });
+
+  it('keeps key as a free-text field', () => {
+    expect(INSTANCE_FIELDS.find((f) => f.value === 'key')?.type).toBe('string');
+  });
+});

@@ -24,6 +24,11 @@ export interface HttpTaskConfig {
   url: string;
   headers?: Record<string, string>;
   body?: unknown;
+  /**
+   * Body sent verbatim as UTF-8 text (vnext-schema 0.0.62). Non-empty wins over `body`;
+   * not sent on GET. Multipart parts added by a mapping script win over both (runtime 0.0.107).
+   */
+  rawBody?: string;
   /** Content-Type header for the request body (e.g. "application/json"). Optional. */
   contentType?: string;
   /** Default: 30 */
