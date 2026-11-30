@@ -19,6 +19,105 @@
 
 export type MappingPhase = 'input' | 'output';
 
+/**
+ * Where a block sits (runtime `DeclarativeSiteKind`). Task bindings carry
+ * `taskInput` / `taskOutput`; a transition carries `transitionOutput` only; a
+ * SubFlow (`type: S`) state carries `subFlowInput` / `subFlowOutput`
+ * (runtime `docs/runtime/declarative-task-mappings.md` § Blocks outside task bindings).
+ */
+export type MappingSiteKind =
+  | 'taskInput'
+  | 'taskOutput'
+  | 'transitionOutput'
+  | 'subFlowInput'
+  | 'subFlowOutput'
+  | 'eventInput'
+  | 'workflowOutput'
+  | 'functionOutput';
+
+/**
+ * The object that holds the blocks: a task binding, a transition, a state's `subFlow`, an `event`
+ * (workflow or transition; `mapping` script or `input` block), or the `attributes` of a workflow /
+ * function whose `output` member holds a script OR a block.
+ */
+export type MappingOwnerKind = 'task' | 'transition' | 'subFlow' | 'event' | 'workflowOutput' | 'functionOutput';
+
+/** Owners whose `output` member is either a script (`location` / `code`) or a block — never both. */
+export function isOutputMemberOwner(owner: MappingOwnerKind): owner is 'workflowOutput' | 'functionOutput' {
+  return owner === 'workflowOutput' || owner === 'functionOutput';
+}
+
+/** A bare phase means a task binding's block (the editor's original API). */
+export function toSiteKind(phaseOrSite: MappingPhase | MappingSiteKind): MappingSiteKind {
+  if (phaseOrSite === 'input') return 'taskInput';
+  if (phaseOrSite === 'output') return 'taskOutput';
+  return phaseOrSite;
+}
+
+export function siteKindOf(owner: MappingOwnerKind, phase: MappingPhase): MappingSiteKind {
+  if (owner === 'transition') return 'transitionOutput';
+  if (owner === 'event') return 'eventInput';
+  if (owner === 'workflowOutput' || owner === 'functionOutput') return owner;
+  if (owner === 'subFlow') return phase === 'input' ? 'subFlowInput' : 'subFlowOutput';
+  return phase === 'input' ? 'taskInput' : 'taskOutput';
+}
+
+/** The blocks an owner takes: a transition is a single-block (`output`) site. */
+export function ownerPhases(owner: MappingOwnerKind): MappingPhase[] {
+  if (owner === 'event') return ['input'];
+  if (owner === 'transition' || isOutputMemberOwner(owner)) return ['output'];
+  return ['input', 'output'];
+}
+
+/** The block member a site lives in. */
+export function sitePhase(site: MappingSiteKind): MappingPhase {
+  return site === 'taskInput' || site === 'subFlowInput' || site === 'eventInput' ? 'input' : 'output';
+}
+
+/**
+ * Sites whose `select` reads `result` (task output: the task response; SubFlow output: `{ data, status }`;
+ * function output: `{ <variableKey>: { body, headers, statusCode } }`).
+ */
+export function siteReadsResult(site: MappingSiteKind): boolean {
+  return site === 'taskOutput' || site === 'subFlowOutput' || site === 'functionOutput';
+}
+
+/**
+ * Sites with no default source: `select` and `into` come together (runtime `DeclarativeMappingPlan.Build`).
+ * A task input and a transition output have their own one-sided rules.
+ */
+export function sitePairsSelectInto(site: MappingSiteKind): boolean {
+  return site === 'subFlowInput' || site === 'eventInput' || site === 'workflowOutput' || site === 'functionOutput';
+}
+
+/** The variables a site's expressions see (runtime `ExpressionSignatures.Mapping`), `headers` included. */
+export function siteVariableNames(site: MappingSiteKind): readonly string[] {
+  switch (site) {
+    case 'eventInput':
+      return EVENT_VARIABLES;
+    case 'functionOutput':
+      return ['data', 'input', 'instance', 'now', 'context', 'headers', 'result'];
+    case 'workflowOutput':
+    case 'transitionOutput':
+    case 'subFlowInput':
+      return [...VARIABLE_SELECT_ROOTS, 'headers'];
+    case 'subFlowOutput':
+      return [...VARIABLE_SELECT_ROOTS, 'headers', 'result'];
+    case 'taskInput':
+      return [...VARIABLE_SELECT_ROOTS, 'task', 'config', 'headers', 'urlEncode'];
+    case 'taskOutput':
+      return [...VARIABLE_SELECT_ROOTS, 'task', 'config', 'headers', 'urlEncode', 'result'];
+  }
+}
+
+/** An event mapping's variables: the payload, the clock, the rule context and the event headers. */
+export const EVENT_VARIABLES = ['input', 'now', 'context', 'headers'] as const;
+
+/** Task sites have `task`, `config` and `urlEncode`; the others do not. */
+export function isTaskSite(site: MappingSiteKind): boolean {
+  return site === 'taskInput' || site === 'taskOutput';
+}
+
 export interface MappingBlock {
   select?: string;
   into?: string;
@@ -135,6 +234,78 @@ export function isInputWritePath(path: string): boolean {
 const CONFIG_SELECT = /^\$(?:\.config|\['config'\])(?:[.[]|$)/;
 const HEADERS_SELECT = /^\$(?:\.headers|\['headers'\])(?:[.[]|$)/;
 
+/** The first segment of a path (`data` for `$.data.x`, `''` for `$`); `undefined` when it does not parse. */
+export function firstPathSegment(path: string): string | undefined {
+  if (!isReadPath(path)) return undefined;
+  if (path === '$') return '';
+  const m = /^\$(?:\.([^.[\]'"\s]+)|\['((?:[^'\\]|\\['\\])*)'\]|\[(?:[0-9]+|\*)\])/.exec(path);
+  if (!m) return undefined;
+  if (m[1] !== undefined) return m[1];
+  if (m[2] !== undefined) return m[2].replace(/\\(['\\])/g, '$1');
+  return '';
+}
+
+/** Whether `path` is its first member as a whole (`$.key`, not `$.key.x`). */
+function isWholeMember(path: string): boolean {
+  const first = firstPathSegment(path);
+  return first !== undefined && (path === `$.${first}` || path === `$['${first}']`);
+}
+
+/**
+ * The variables a variable-prefixed `select` starts at outside task bindings
+ * (transition output, SubFlow input): every JSON-shaped variable of the site —
+ * not `headers` (runtime `DeclarativeMappingPlan.IsSelectable`).
+ */
+export const VARIABLE_SELECT_ROOTS = ['data', 'input', 'instance', 'now', 'user', 'context'] as const;
+
+/** The members a SubFlow input writes: the child's start request (`DeclarativeMappingPlan.SubFlowInputRoots`). */
+export const SUBFLOW_INPUT_ROOTS = ['attributes', 'headers', 'key', 'tags'] as const;
+
+/** The members an event input writes (`DeclarativeMappingPlan.EventInputRoots`); `$.key` only as a whole. */
+export const EVENT_INPUT_ROOTS = ['key', 'attributes'] as const;
+
+/** The members a workflow / function output writes (`DeclarativeMappingPlan.ResponseRoots`); `$.statusCode` only as a whole. */
+export const RESPONSE_ROOTS = ['data', 'statusCode', 'headers'] as const;
+
+/** The members whose target must be written whole, per document site. */
+const WHOLE_MEMBERS: Partial<Record<MappingSiteKind, readonly string[]>> = {
+  subFlowInput: ['key', 'tags'],
+  eventInput: ['key'],
+  workflowOutput: ['statusCode'],
+  functionOutput: ['statusCode'],
+};
+
+/** The document members a site writes; `undefined` for an instance-data / task-config site. */
+function documentRoots(site: MappingSiteKind): readonly string[] | undefined {
+  if (site === 'subFlowInput') return SUBFLOW_INPUT_ROOTS;
+  if (site === 'eventInput') return EVENT_INPUT_ROOTS;
+  if (site === 'workflowOutput' || site === 'functionOutput') return RESPONSE_ROOTS;
+  return undefined;
+}
+
+const DOCUMENT_NOUN: Partial<Record<MappingSiteKind, string>> = {
+  subFlowInput: 'the start request',
+  eventInput: 'the event mapping',
+  workflowOutput: 'the response',
+  functionOutput: 'the response',
+};
+
+/** The target document as it qualifies a path in the select / into pairing message ("naming the {noun} path"). */
+const PATH_NOUN: Partial<Record<MappingSiteKind, string>> = {
+  subFlowInput: 'start-request',
+  eventInput: 'event mapping',
+  workflowOutput: 'response',
+  functionOutput: 'response',
+};
+
+/** SubFlow input target: a member of the start request; `$.key` / `$.tags` only as a whole. */
+export function isSubFlowInputWritePath(path: string): boolean {
+  if (!isWritePath(path)) return false;
+  const first = firstPathSegment(path) ?? '';
+  if (!(SUBFLOW_INPUT_ROOTS as readonly string[]).includes(first)) return false;
+  return (first !== 'key' && first !== 'tags') || isWholeMember(path);
+}
+
 const PLAIN_NAME = /^[^.[\]'"\s]+$/;
 
 /** One path segment for `name`: `.name` when it can be written that way, else `['name']`. */
@@ -165,29 +336,76 @@ function containsAssignment(expression: string): boolean {
 const PASCAL_INSTANCE_MEMBER = /\binstance\.([A-Z][A-Za-z]*)/;
 const PASCAL_USER_MEMBER = /\buser\.(Available|Roles|HasRole)\b/;
 
+/** Root identifiers an expression uses (`result` in `result.data`, not in `data.result` or `"result"`). */
+function usesRootIdentifier(expression: string, name: string): boolean {
+  const code = expression.replace(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/g, '""');
+  return new RegExp(`(?<![.\\w])${name}\\b`).test(code);
+}
+
+const WRITE_HINTS: Record<MappingSiteKind, string> = {
+  taskInput:
+    "a field of the task's config ($.url, $.body.x, $.headers.x-channel, $.timeoutSeconds), then .name / ['name'] segments",
+  taskOutput:
+    "an instance-data path: $ then .name / ['name'] segments (no index, no wildcard, not the root)",
+  transitionOutput:
+    "an instance-data path: $ then .name / ['name'] segments (no index, no wildcard, not the root)",
+  subFlowInput:
+    "a member of the child's start request: $.attributes.x, $.headers.x, $.key or $.tags (no index, no wildcard)",
+  subFlowOutput:
+    "an instance-data path: $ then .name / ['name'] segments (no index, no wildcard, not the root)",
+  eventInput: 'a member of the event mapping: $.key or $.attributes.x (no index, no wildcard)',
+  workflowOutput: 'a member of the response: $.data.x, $.statusCode or $.headers.x (no index, no wildcard)',
+  functionOutput: 'a member of the response: $.data.x, $.statusCode or $.headers.x (no index, no wildcard)',
+};
+
+/** Publish error for a function output that reads `user` (runtime `MappingBlockValidator.FunctionOutputNoCallerError`). */
+export const FUNCTION_OUTPUT_NO_CALLER =
+  'function output has no caller: the function response cache does not vary by role';
+
+/** Owner facts a block's checks need. */
+export interface MappingBlockOptions {
+  /** Function output: `attributes.rawResponse` (false → `statusCode` / `headers` targets are ignored, a warning). */
+  rawResponse?: boolean;
+}
+
 /**
  * Static checks Forge can make before publish. The runtime's
- * `MappingBlockValidator` stays the authority: it also compiles every
- * expression (types, member names of `data`, conversions).
+ * `MappingBlockValidator` / `DeclarativeMappingPlan` stay the authority: they
+ * also compile every expression (types, member names of `data`, conversions).
+ * A bare phase (`'input'` / `'output'`) is a task binding's block.
  */
 export function validateMappingBlock(
-  phase: MappingPhase,
+  phaseOrSite: MappingPhase | MappingSiteKind,
   block: MappingBlock | undefined,
+  options: MappingBlockOptions = {},
 ): MappingIssue[] {
   if (!block) return [];
+  const site = toSiteKind(phaseOrSite);
   const issues: MappingIssue[] = [];
   const error = (field: string, message: string, part?: MappingIssue['part']) =>
     issues.push({ field, message, severity: 'error', ...(part ? { part } : {}) });
   const warning = (field: string, message: string) =>
     issues.push({ field, message, severity: 'warning' });
-  const writeOk = phase === 'input' ? isInputWritePath : isWritePath;
-  const writeHint =
-    phase === 'input'
-      ? "a field of the task's config ($.url, $.body.x, $.headers.x-channel, $.timeoutSeconds), then .name / ['name'] segments"
-      : "an instance-data path: $ then .name / ['name'] segments (no index, no wildcard, not the root)";
+  const writeHint = WRITE_HINTS[site];
 
+  const roots = documentRoots(site);
   const checkTarget = (field: string, path: string, part?: MappingIssue['part']) => {
-    if (!writeOk(path)) {
+    if (roots && isWritePath(path)) {
+      const first = firstPathSegment(path) ?? '';
+      if (!roots.includes(first)) {
+        error(field, `Must start at a member of ${DOCUMENT_NOUN[site]}: ${roots.map((r) => `$.${r}`).join(', ')}.`, part);
+      } else if ((WHOLE_MEMBERS[site] ?? []).includes(first) && !isWholeMember(path)) {
+        error(field, `Write $.${first} as a whole.`, part);
+      } else if (site === 'functionOutput' && options.rawResponse !== true && (first === 'statusCode' || first === 'headers')) {
+        warning(
+          field,
+          `'rawResponse' is false: the function answers { "<functionKey>": data } and ignores $.${first}. Set 'rawResponse': true to send the status code and headers, or remove the target.`,
+        );
+      }
+      return;
+    }
+    const ok = site === 'taskInput' ? isInputWritePath(path) : isWritePath(path);
+    if (!ok) {
       error(field, `Not a writable target. Use ${writeHint}.`, part);
     }
   };
@@ -198,20 +416,38 @@ export function validateMappingBlock(
         'select',
         "Not a supported path. Use $, .name, ['name'], [n] or [*] (no filters, no recursive descent).",
       );
-    } else if (phase === 'input' && block.select === '$') {
+    } else if (site === 'taskInput' && block.select === '$') {
       error('select', 'An input select starts with a variable name, for example $.data.customer.');
-    } else if (phase === 'input' && CONFIG_SELECT.test(block.select)) {
+    } else if (site === 'taskInput' && CONFIG_SELECT.test(block.select)) {
       error('select', 'config is not selectable; read a key with config.get("Key") in a set expression.');
-    } else if (phase === 'input' && HEADERS_SELECT.test(block.select)) {
+    } else if (site === 'taskInput' && HEADERS_SELECT.test(block.select)) {
       error('select', 'headers is not selectable; read a header with headers["x-channel"] in a set expression.');
+    } else if (!isTaskSite(site) && !siteReadsResult(site)) {
+      const first = firstPathSegment(block.select) ?? '';
+      const selectable = siteVariableNames(site).filter((v) => v !== 'headers');
+      if (first === 'headers') {
+        error('select', 'headers is not selectable; read a header with headers["x-channel"] in a set expression.');
+      } else if (!selectable.includes(first)) {
+        error('select', `select starts at a variable: ${selectable.map((v) => `$.${v}`).join(', ')}.`);
+      }
     }
   }
   if (block.into !== undefined) checkTarget('into', block.into);
-  if (phase === 'input') {
+  if (site === 'taskInput') {
     if (block.select !== undefined && block.into === undefined)
       error('into', 'An input select needs an into target.');
     if (block.into !== undefined && block.select === undefined)
       error('select', 'An input into needs a select path.');
+  } else if (sitePairsSelectInto(site)) {
+    const noun =
+      site === 'subFlowInput' ? 'A SubFlow input' : site === 'eventInput' ? 'An event input' : 'An output response';
+    if (block.select !== undefined && block.into === undefined)
+      error('into', `${noun} select needs an into naming the ${PATH_NOUN[site]} path it copies to.`);
+    if (block.into !== undefined && block.select === undefined)
+      error('select', `${noun} into needs a select: it has no default source.`);
+  } else if (site === 'transitionOutput') {
+    if (block.into !== undefined && block.select === undefined)
+      error('select', 'A transition output into needs a select: it has no default source.');
   }
 
   if (block.set !== undefined) {
@@ -247,8 +483,40 @@ export function validateMappingBlock(
           'expression',
         );
       }
-      if (phase === 'input' && /\bresult\b/.test(expression.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) {
+      if (site === 'taskInput' && /\bresult\b/.test(expression.replace(/"(?:[^"\\]|\\.)*"/g, '""'))) {
         error(field, 'result is only available in the output block.', 'expression');
+      }
+      if (!isTaskSite(site)) {
+        if (!siteReadsResult(site) && usesRootIdentifier(expression, 'result')) {
+          error(
+            field,
+            site === 'transitionOutput'
+              ? 'A transition output has no result; read the request with input.'
+              : site === 'eventInput'
+                ? 'result does not exist in an event mapping; read the payload with input.'
+                : site === 'workflowOutput'
+                  ? 'A workflow output has no result; read the instance with data.'
+                  : 'result is only available in the SubFlow output block.',
+            'expression',
+          );
+        }
+        const taskOnly = ['task', 'config', 'urlEncode'].find((n) => usesRootIdentifier(expression, n));
+        if (taskOnly) {
+          error(field, `${taskOnly} exists in task mappings only.`, 'expression');
+        }
+        if (site === 'eventInput') {
+          const missing = ['data', 'instance', 'user'].find((n) => usesRootIdentifier(expression, n));
+          if (missing) {
+            error(
+              field,
+              `${missing} does not exist in an event mapping: the event has no instance yet. Use input, now, context or headers.`,
+              'expression',
+            );
+          }
+        }
+        if (site === 'functionOutput' && usesRootIdentifier(expression, 'user')) {
+          error(field, `${FUNCTION_OUTPUT_NO_CALLER}.`, 'expression');
+        }
       }
     }
   }
@@ -257,6 +525,58 @@ export function validateMappingBlock(
     warning('', 'The block is empty; it is removed when saved.');
   }
   return issues;
+}
+
+/** The transition members this module reads (a transition owns `output` only). */
+export interface TransitionBlocksLike extends MappingBindingLike {
+  triggerType?: unknown;
+}
+
+/**
+ * Owner-level checks of a transition's blocks (runtime `MappingBlockValidator.CheckInput`,
+ * `WorkflowValidator` automatic / scheduled rules). `mapping` + `output` is the
+ * `both` content the mode field shows.
+ */
+export function transitionBlockIssues(transition: TransitionBlocksLike | null | undefined): MappingIssue[] {
+  if (!transition) return [];
+  const issues: MappingIssue[] = [];
+  if (transition.input !== undefined && transition.input !== null) {
+    issues.push({
+      field: 'input',
+      severity: 'error',
+      message: "'input' is not supported on a transition; use 'output'.",
+    });
+  }
+  if (transition.output !== undefined && transition.output !== null) {
+    if (transition.triggerType === 1 || transition.triggerType === 2) {
+      issues.push({
+        field: 'output',
+        severity: 'error',
+        message: `An ${transition.triggerType === 1 ? 'automatic' : 'scheduled'} transition takes no output block: it has no request to map.`,
+      });
+    }
+  }
+  return issues;
+}
+
+/** Whether a transition of this trigger type may carry an `output` block (not automatic, not scheduled). */
+export function transitionTakesOutput(triggerType: unknown): boolean {
+  return triggerType !== 1 && triggerType !== 2;
+}
+
+/** Owner-level check of a SubFlow's blocks: they apply to `type: S` only (`MappingBlockValidator.ValidateSubFlowBlocks`). */
+export function subFlowBlockIssues(
+  subFlow: (MappingBindingLike & { type?: unknown }) | null | undefined,
+): MappingIssue[] {
+  if (!subFlow || !hasDeclarativeBlocks(subFlow) || subFlow.type === 'S') return [];
+  return [
+    {
+      field: '',
+      severity: 'error',
+      message:
+        "Declarative input / output blocks apply to a SubFlow ('S') only; a SubProcess ('P') is started by its own task.",
+    },
+  ];
 }
 
 /* ────────────── Edits (immer drafts or plain objects) ────────────── */
@@ -416,4 +736,79 @@ export function switchToDeclarative(binding: MappingBindingLike): void {
 export function switchToScript(binding: MappingBindingLike): void {
   delete binding.input;
   delete binding.output;
+}
+
+/* ────────────── Output member: script or block (workflow / function `output`) ────────────── */
+
+/** Members that make an `output` object a script (runtime: `location` or `code`; `encoding` / `scripts` travel with it). */
+const SCRIPT_MEMBERS = ['location', 'code', 'encoding', 'scripts'] as const;
+const BLOCK_MEMBERS = ['select', 'into', 'set'] as const;
+
+/**
+ * What a workflow / function `output` holds: a script (`location` / `code`), a block (`select` / `into` / `set`),
+ * both kinds of members (the runtime fails to deserialize it: publish 400 naming `output`), or nothing.
+ */
+export function outputMappingContent(value: unknown): BindingMappingContent {
+  if (!isRecord(value)) return 'empty';
+  const script = value.location !== undefined || value.code !== undefined;
+  const block = BLOCK_MEMBERS.some((m) => value[m] !== undefined);
+  if (script && block) return 'both';
+  if (script) return 'script';
+  if (block) return 'declarative';
+  return 'empty';
+}
+
+/** {@link bindingMappingContent} by owner: an output-member owner reads its `output` object's shape. */
+export function ownerMappingContent(
+  owner: MappingOwnerKind,
+  binding: MappingBindingLike | null | undefined,
+): BindingMappingContent {
+  return isOutputMemberOwner(owner) ? outputMappingContent(binding?.output) : bindingMappingContent(binding);
+}
+
+type OwnerUpdater = (binding: MappingBindingLike) => void;
+
+/** Switches to declarative: drops the script. On an output-member owner that replaces the whole `output` object. */
+export function ownerSwitchToDeclarative(owner: MappingOwnerKind): OwnerUpdater {
+  return isOutputMemberOwner(owner) ? (b) => void delete b.output : switchToDeclarative;
+}
+
+/** Switches to script: drops the blocks. On an output-member owner that replaces the whole `output` object. */
+export function ownerSwitchToScript(owner: MappingOwnerKind): OwnerUpdater {
+  return isOutputMemberOwner(owner) ? (b) => void delete b.output : switchToScript;
+}
+
+/** Resolves a `both` owner by keeping the script. */
+export function ownerKeepScript(owner: MappingOwnerKind): OwnerUpdater {
+  if (!isOutputMemberOwner(owner)) return switchToScript;
+  return (b) => {
+    if (!isRecord(b.output)) return;
+    for (const m of BLOCK_MEMBERS) delete b.output[m];
+  };
+}
+
+/** Resolves a `both` owner by keeping the blocks. */
+export function ownerKeepBlocks(owner: MappingOwnerKind): OwnerUpdater {
+  if (!isOutputMemberOwner(owner)) return switchToDeclarative;
+  return (b) => {
+    if (!isRecord(b.output)) return;
+    for (const m of SCRIPT_MEMBERS) delete b.output[m];
+  };
+}
+
+/* ────────────── Event owner ────────────── */
+
+/**
+ * Applies `updater` to `owner.event` (workflow attributes or a transition), creating the event when
+ * needed and dropping it when it ends up empty (an event with neither `mapping` nor `input` is the
+ * runtime's `EventDefinitionMissing`).
+ */
+export function updateEventOwner(
+  owner: Record<string, unknown>,
+  updater: (event: MappingBindingLike) => void,
+): void {
+  if (!isRecord(owner.event)) owner.event = {};
+  const event = owner.event as MappingBindingLike;
+  updater(event);
+  if (Object.keys(event).length === 0) Reflect.deleteProperty(owner, 'event');
 }
