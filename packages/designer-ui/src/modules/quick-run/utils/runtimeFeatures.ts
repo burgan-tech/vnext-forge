@@ -1,4 +1,10 @@
-import { RUNTIME_0_0_99, RUNTIME_0_0_100, RUNTIME_AI_AGENT, runtimeAtLeast } from '@vnext-forge-studio/vnext-types';
+import {
+  RUNTIME_0_0_99,
+  RUNTIME_0_0_100,
+  RUNTIME_0_0_107,
+  RUNTIME_AI_AGENT,
+  runtimeAtLeast,
+} from '@vnext-forge-studio/vnext-types';
 
 import { useQuickRunStore } from '../store/quickRunStore';
 
@@ -14,6 +20,7 @@ export const RUNTIME_FEATURE_MIN = {
   functionMetrics: RUNTIME_0_0_99,
   fileFunction: RUNTIME_0_0_100,
   agentRuns: RUNTIME_AI_AGENT,
+  faultedCancel: RUNTIME_0_0_107,
 } as const;
 
 export type RuntimeFeature = keyof typeof RUNTIME_FEATURE_MIN;

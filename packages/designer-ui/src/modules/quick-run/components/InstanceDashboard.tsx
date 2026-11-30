@@ -222,6 +222,9 @@ export function InstanceDashboard({ configRef, persistConfig, onOpenFunctionRun,
   // Runtime 0.0.100's built-in `file` function is on every instance but not
   // in the engine's catalog; list it alongside the instance's own functions.
   const fileFunctionSupported = useRuntimeSupports('fileFunction');
+  // Runtime 0.0.107 admits the reserved `cancel` on a Faulted instance; older
+  // runtimes answer 400, so the button needs a known, new-enough version.
+  const faultedCancelSupported = useRuntimeSupports('faultedCancel') === true;
   const functionEntries = withBuiltInFileFunction(functionCatalog, fileFunctionSupported);
   const showFunctions = hasFunctions || fileFunctionSupported !== false;
   const loadFunctionMetrics = useMemo<FunctionMetricsLoader | undefined>(() => {
@@ -474,6 +477,8 @@ export function InstanceDashboard({ configRef, persistConfig, onOpenFunctionRun,
   const currentStep = 1;
 
   const isActive = activeInstance.status === 'A' || activeInstance.status === 'B';
+  const isFaulted = activeInstance.status === 'F';
+  const canCancel = isActive || (isFaulted && faultedCancelSupported);
 
   return (
     <main className="flex h-full flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -579,12 +584,12 @@ export function InstanceDashboard({ configRef, persistConfig, onOpenFunctionRun,
             <StatusBadge status={displayStatus(activeInstance)} />
           </div>
           <div className="flex items-center gap-2">
-            {!activeStateLoading && isActive && (
+            {!activeStateLoading && canCancel && (
               <button
                 className="flex items-center gap-1 rounded border border-[var(--vscode-errorForeground)] px-2 py-1 text-[10px] text-[var(--vscode-errorForeground)] hover:bg-[var(--vscode-inputValidation-errorBackground)] disabled:opacity-50"
                 onClick={() => setCancelConfirmOpen(true)}
                 disabled={cancelling}
-                title="Cancel this instance"
+                title={isFaulted ? 'Cancel this faulted instance (resolves its incidents)' : 'Cancel this instance'}
               >
                 ✕ {cancelling ? 'Cancelling...' : 'Cancel'}
               </button>
@@ -773,6 +778,7 @@ export function InstanceDashboard({ configRef, persistConfig, onOpenFunctionRun,
       {cancelConfirmOpen && (
         <CancelConfirmDialog
           cancelling={cancelling}
+          faulted={isFaulted}
           onConfirm={handleCancelConfirmed}
           onClose={() => setCancelConfirmOpen(false)}
         />
@@ -804,10 +810,12 @@ export function InstanceDashboard({ configRef, persistConfig, onOpenFunctionRun,
 
 function CancelConfirmDialog({
   cancelling,
+  faulted,
   onConfirm,
   onClose,
 }: {
   cancelling: boolean;
+  faulted: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }) {
@@ -820,7 +828,9 @@ function CancelConfirmDialog({
         </header>
         <div className="px-4 py-4">
           <p className="text-xs text-[var(--vscode-foreground)]">
-            Are you sure you want to cancel this instance? This action cannot be undone.
+            {faulted
+              ? 'Cancel this faulted instance? Its open incidents are resolved and the instance is closed. This action cannot be undone.'
+              : 'Are you sure you want to cancel this instance? This action cannot be undone.'}
           </p>
         </div>
         <footer className="flex justify-end gap-2 border-t border-[var(--vscode-panel-border)] px-4 py-3">

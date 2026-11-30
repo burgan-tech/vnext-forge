@@ -29,9 +29,9 @@ export type FilterOperator =
 export type FieldCategory = 'instance' | 'attribute';
 
 /** How an attribute value should be coerced before it goes on the wire. */
-export type FilterValueType = 'text' | 'number' | 'boolean' | 'date';
+export type FilterValueType = 'text' | 'number' | 'boolean' | 'date' | 'uuid';
 
-export type InstanceFieldType = 'string' | 'status' | 'date' | 'instanceType';
+export type InstanceFieldType = 'string' | 'uuid' | 'status' | 'date' | 'instanceType';
 
 export interface FilterCondition {
   category: FieldCategory;
@@ -52,7 +52,9 @@ export const INSTANCE_FIELDS: { value: string; label: string; type: InstanceFiel
   { value: 'currentState', label: 'Current State', type: 'string' },
   { value: 'effectiveState', label: 'Effective State', type: 'string' },
   { value: 'stage', label: 'Stage', type: 'string' },
-  { value: 'id', label: 'Id', type: 'string' },
+  // Runtime 0.0.107 (vnext#1314) matches `id` by uuid: eq, ne, in, nin and isNull only;
+  // any other operator or a non-uuid value answers 400 Validation:900011.
+  { value: 'id', label: 'Id', type: 'uuid' },
   { value: 'key', label: 'Key', type: 'string' },
   { value: 'createdBy', label: 'Created By', type: 'string' },
   { value: 'modifiedBy', label: 'Modified By', type: 'string' },
@@ -104,6 +106,7 @@ export function getOperatorsForFieldType(type: ResolvedFieldType, valueType: Fil
     case 'instanceType':
       return ['eq', 'ne', 'in', 'nin'];
     case 'date': return ['eq', 'gt', 'ge', 'lt', 'le', 'between', 'isNull'];
+    case 'uuid': return ['eq', 'ne', 'in', 'nin', 'isNull'];
     case 'string': return ['eq', 'ne', 'like', 'match', 'startswith', 'endswith', 'in', 'nin', 'isNull'];
     case 'attribute':
       switch (valueType) {
@@ -122,6 +125,8 @@ export function operatorNeedsValue(op: FilterOperator): boolean {
 }
 
 const ATTRIBUTE_SEGMENT = /^[a-zA-Z0-9_]+$/;
+/** Accepts the forms .NET `Guid.TryParse` reads most often: plain, hyphenated, braced. */
+const UUID_PATTERN = /^\{?[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}\}?$/;
 
 /** Runtime `InputValidator.MaxValueLength`: one scalar operand (each `in`/`nin` element, each `between` bound). */
 export const MAX_FILTER_VALUE_LENGTH = 1000;
@@ -145,7 +150,9 @@ export function isValidAttributePath(path: string): boolean {
 export function resolveValueType(c: FilterCondition): FilterValueType {
   if (c.category === 'attribute') return c.valueType ?? 'text';
   const t = getFieldType(c.category, c.field);
-  return t === 'date' ? 'date' : 'text';
+  if (t === 'date') return 'date';
+  if (t === 'uuid') return 'uuid';
+  return 'text';
 }
 
 type Scalar = string | number | boolean;
@@ -169,6 +176,8 @@ function coerceScalar(raw: string, type: FilterValueType): { value?: Scalar; err
       const d = new Date(v);
       return Number.isNaN(d.getTime()) ? { error: `"${v}" is not a valid date.` } : { value: d.toISOString() };
     }
+    case 'uuid':
+      return UUID_PATTERN.test(v) ? { value: v } : { error: `"${v}" is not a valid instance id (uuid).` };
     default:
       return { value: v };
   }

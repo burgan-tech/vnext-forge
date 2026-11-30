@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import type { Transition, ViewBinding } from '@vnext-forge-studio/vnext-types';
+import { TRANSITION_VIEW_DEFAULT_LOAD_DATA, type Transition, type ViewBinding } from '@vnext-forge-studio/vnext-types';
 import type { DiscoveredVnextComponent } from '@vnext-forge-studio/app-contracts';
 import type { AtomicSavedInfo } from '../../../../../../modules/save-component/componentEditorModalTypes.js';
 import { useWorkflowStore } from '../../../../../../store/useWorkflowStore';
@@ -147,7 +147,7 @@ export function TransitionDialogsHost({
         tr.views[bindingIndex].view = ref;
       });
     } else {
-      const binding: ViewBinding = { view: ref, loadData: false };
+      const binding: ViewBinding = { view: ref, loadData: TRANSITION_VIEW_DEFAULT_LOAD_DATA };
       mutations.updateTransitionView(transitionIndex, binding);
     }
   }, [viewPickerTarget, projectDomain, updateWorkflow, findTransition, mutations]);
@@ -169,7 +169,7 @@ export function TransitionDialogsHost({
         tr.views[bindingIndex].view = ref;
       });
     } else {
-      const binding: ViewBinding = { view: ref, loadData: false };
+      const binding: ViewBinding = { view: ref, loadData: TRANSITION_VIEW_DEFAULT_LOAD_DATA };
       mutations.updateTransitionView(transitionIndex, binding);
     }
   }, [viewCreatorTarget, projectDomain, updateWorkflow, findTransition, mutations]);

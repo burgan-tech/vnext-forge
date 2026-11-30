@@ -15,6 +15,9 @@ export const SCHEMA_0_0_56 = '0.0.56';
  */
 export const SCHEMA_0_0_58 = '0.0.58';
 
+/** Minimum vnext-schema release that accepts the HTTP task `rawBody` (types 6 and 22). */
+export const SCHEMA_0_0_62 = '0.0.62';
+
 /**
  * Explains why a control is disabled: the project's pinned vnext-schema
  * predates the construct.

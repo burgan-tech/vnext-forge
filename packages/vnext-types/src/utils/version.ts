@@ -31,6 +31,12 @@ export const RUNTIME_0_0_100 = '0.0.100';
 export const RUNTIME_AI_AGENT = '0.0.107';
 
 /**
+ * Runtime 0.0.107 (vnext#1343): the reserved `cancel` is admitted on a Faulted
+ * instance (it resolves the incidents and closes the instance).
+ */
+export const RUNTIME_0_0_107 = '0.0.107';
+
+/**
  * True when a reported runtime version is at least `minimum`. Returns
  * `undefined` when the version is unknown or unparseable, so callers can
  * pick a "try the new surface, fall back on 404" path instead of guessing.
