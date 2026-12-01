@@ -25,7 +25,7 @@ import {
 } from '@vnext-forge-studio/vnext-types';
 
 import { computedIssues } from '../modules/schema-editor/model/computedRules';
-import { fieldProtectionIssues } from '../modules/schema-editor/model/fieldProtection';
+import { fieldExposureFindings, fieldProtectionIssues } from '../modules/schema-editor/model/fieldProtection';
 import { classifySchemaType, roleKeywordViolation } from '../modules/schema-editor/model/schemaRoles';
 import { storageIssues } from '../modules/schema-editor/model/storageRules';
 
@@ -141,6 +141,11 @@ describe.skipIf(!ROOT)('runtime-accepted components (E2E_EXAMPLE_ROOT)', () => {
         if (n.items) walk(n.items, `${pointer}/items`);
       };
       walk(attributes.schema, '');
+      // Runtime 0.0.108 (vnext#1261): x-roles placement is a publish warning (counted), a transform claim is an error.
+      for (const finding of fieldExposureFindings(json)) {
+        if (finding.severity === 'error') findings.push(`${String(json.key)}${finding.pointer}: ${finding.message}`);
+        else seen['x-roles.placementWarning'] = (seen['x-roles.placementWarning'] ?? 0) + 1;
+      }
     }
 
     for (const path of jsonFiles(join(ROOT!, 'core/Workflows'))) {

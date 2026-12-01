@@ -1,4 +1,6 @@
+import { queryKeywordBlockedReason } from '../../../model/fieldProtection';
 import { type JsonPointer } from '../../../model/jsonPointer';
+import { useSchemaEditorStore } from '../../../useSchemaEditorStore';
 import { useVNextEnabled } from '../../../hooks/useVNextEnabled';
 import { VNextCardShell } from './VNextCardShell';
 
@@ -19,7 +21,9 @@ interface XSortableCardProps {
  * field is not sortable.
  */
 export function XSortableCard({ pointer }: XSortableCardProps) {
+  const componentJson = useSchemaEditorStore((s) => s.componentJson);
   const { enabled, toggle } = useVNextEnabled(pointer, 'x-sortable', DEFAULT_VALUE);
+  const blockedReason = queryKeywordBlockedReason(componentJson, pointer, 'x-sortable');
 
   return (
     <VNextCardShell
@@ -27,7 +31,10 @@ export function XSortableCard({ pointer }: XSortableCardProps) {
       title="Sortable"
       purpose="When enabled, this field is sortable in tabular / list views."
       enabled={enabled}
-      onToggle={toggle}>
+      onToggle={toggle}
+      toggleDisabled={!enabled && blockedReason !== null}
+      toggleDisabledReason={blockedReason ?? undefined}
+      error={enabled && blockedReason ? blockedReason : undefined}>
       <p className="text-[10px] text-primary-text/65">
         Toggle off to remove the annotation (field becomes unsortable).
       </p>

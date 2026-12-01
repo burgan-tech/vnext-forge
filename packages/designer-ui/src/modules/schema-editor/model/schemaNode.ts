@@ -156,6 +156,26 @@ export function getPropertyKeys(node: SchemaNode | null | undefined): string[] {
   return Object.keys(properties as Record<string, unknown>);
 }
 
+/**
+ * Pointer whose `properties` the property tree lists under the node at
+ * `pointer`: the node itself for an object, or — for an array — the object
+ * schema of its elements, following object-form `items` through arrays of
+ * arrays (`/properties/grid/items/items`). Null when there is none. Runtime
+ * 0.0.108 applies x-roles / x-masking / x-encryption on those element fields.
+ */
+export function childPropertiesPointer(
+  componentJson: Record<string, unknown> | null | undefined,
+  pointer: string,
+): string | null {
+  let current = pointer;
+  let node = getNodeAt(componentJson, current);
+  while (node && !isObjectNode(node) && node.items && typeof node.items === 'object' && !Array.isArray(node.items)) {
+    current = `${current}/items`;
+    node = getNodeAt(componentJson, current);
+  }
+  return node && isObjectNode(node) ? current : null;
+}
+
 export function isRequiredKey(node: SchemaNode | null | undefined, key: string): boolean {
   if (!node) {
     return false;

@@ -142,7 +142,8 @@ export function summarizeRuntimeError(error: RuntimeErrorLike): RuntimeErrorSumm
 /**
  * What to do about runtime error codes the message alone does not explain
  * (SubFlow transition proxy, history: none flows, x-storage file fields,
- * rule-based schema selection, resource-lock conflicts).
+ * rule-based schema selection, resource-lock conflicts, field protection
+ * inside array items).
  */
 const RUNTIME_ERROR_HINTS: Readonly<Record<string, string>> = {
   'Instance:100031':
@@ -155,6 +156,12 @@ const RUNTIME_ERROR_HINTS: Readonly<Record<string, string>> = {
   'Instance:100047': 'The file store (blob binding) is unavailable or the stored object is missing. Check the binding and retry.',
   'Instance:100048':
     'Invalid file reference: send content for a new file or the stored handle / { file } to keep one — not both, and no reference on start. A transport: stream field refuses inline content; upload the file first and send { file } with the upload ticket (single-use, bound to its flow and path, valid until expiresAt).',
+  'Instance:100041':
+    'The request sends an ENCRYPTED: token or hash digest the instance does not store at that place. Send back only values read from this instance; inside an array a stored token may move to another element, but no more often than it is stored.',
+  'Instance:100056':
+    'The body writes an array whose elements carry fields this caller cannot see or sees masked, and an array is replaced whole on write. Use a transition with a data mapping that edits the array in context.Instance.Data (the stored data) instead of a direct body.',
+  'Validation:900010':
+    'The filter, sort, groupBy or aggregation targets a field the schema does not allow it on — inside array items this includes a masked or encrypted field and any ancestor of one (the array itself included).',
   'Instance:100049': 'The file is not in this instance’s data. Call the file function on the instance in the handle’s owner.',
   'Instance:100050': 'The schema for the file field is unavailable. Check that the workflow’s master schema is published.',
   'Execution:200010':

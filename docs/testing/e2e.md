@@ -162,6 +162,16 @@ Deliberately invalid fixtures are listed in `DELIBERATELY_INVALID`.
 | Monitor path | `monitor/resource-lock-lab/resource-lock-lab/<that instance>` | Path step `rl-acquire` reads `rl-idle · not completed` (the runtime omits `toState`), no `undefined` |
 | Not covered | Async QuickRun fire (default) of a rejected/aborted transition returns `200 {status}`; the outcome shows only after the state poll. Extend on the Postgres provider; VS Code webview | — |
 
+#### Scenario checklist (runtime 0.0.108 · field protection inside array items, vnext#1377)
+
+| Area | Steps | Expected |
+|---|---|---|
+| Tree | `schema/role-matrix-lab/role-matrix-items-mask-master` | `cards` lists its element fields (`holder`, `pan`, `history` → `ref`) in the property tree |
+| Item masking | Select `cards` → `pan` → vNext tab | `x-masking` card without an error (no "not under items") |
+| Query keywords | Select `cards` → vNext tab | `x-filterOperators` and `x-sortable` toggles disabled; the reason names `cards[].pan, cards[].history[].ref` |
+| Rule mirror | Guard over vnext-example (`test/array-item-field-protection-1261`, role-matrix-lab `items-*` schemas) | No `fieldProtectionIssues` finding, no `x-roles.placementWarning` |
+| Not covered | x-roles placement warning card in the browser (unit-tested), Quick Run hints for `Instance:100056` / `100041` / `Validation:900010` against a runtime, VS Code webview | — |
+
 Extend the table when a feature is added.
 
 ## 5. Cleanup
@@ -177,6 +187,16 @@ finding (fixed or not) with its cause, what was not covered (§2.5), and the bra
 sibling repos. Put the same in the PR body under `## E2E evidence`.
 
 ## 7. Last run
+
+2026-12-02 — runtime 0.0.108 field protection inside array items (vnext#1377 handoff): rule mirror +
+schema editor. Guard over vnext-example `test/array-item-field-protection-1261` @ `60e2bb4` (PR #87, open):
+0 findings, x-masking 10, x-encryption 12, x-roles 39, 0 placement warnings. Web shell (scratch copy linked
+as `core`): item fields listed in the tree, `cards[].pan` masking card clean, `x-filterOperators` /
+`x-sortable` blocked on `cards` with the reason. Found: the property tree never listed array element
+fields, so item-level protection could not be authored in the visual editor (fixed: arrays expand into
+their object `items`). Runtime baseline **not run** (user decision): the Dapr sidecars of the first `up core`
+exited while Redis was still loading its dataset, and the run was dropped instead of retried. `preview_start` failed on `getcwd` —
+servers ran as background `pnpm dev` jobs.
 
 2026-11-13 — runtime 0.0.105 `context.Caller` (script-caller-roles handoff): designer-only (completions,
 hover, caller-role lint), so per §1 the guard plus a UI check; no runtime baseline run. Guard over
