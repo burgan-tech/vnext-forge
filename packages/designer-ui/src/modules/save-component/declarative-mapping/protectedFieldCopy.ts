@@ -37,11 +37,23 @@ export interface ProtectedPath {
   type: ProtectionType;
 }
 
-/** Master schema properties carrying `x-encryption` `encrypt` or `hash` (nested objects only, like the runtime). */
+/**
+ * Master schema properties carrying `x-encryption` `encrypt` or `hash`, reached
+ * through nested `properties` and object `items` like the runtime (0.0.108). An
+ * array level adds no segment: `documents[].ssn` is `['documents', 'ssn']`.
+ */
 export function protectedPaths(schemaRoot: unknown): ProtectedPath[] {
   const out: ProtectedPath[] = [];
   const walk = (node: Record<string, unknown>, segments: string[], depth: number) => {
-    if (depth > MAX_DEPTH || !isRecord(node.properties)) return;
+    if (depth > MAX_DEPTH) return;
+    if (segments.length > 0 && isRecord(node.items)) {
+      const items = node.items;
+      const enc = items['x-encryption'];
+      // A scalar items schema (`codes: { items: { type: string, x-encryption } }`) protects the array's own path.
+      if (isRecord(enc) && (enc.type === 'encrypt' || enc.type === 'hash')) out.push({ segments, type: enc.type });
+      walk(items, segments, depth + 1);
+    }
+    if (!isRecord(node.properties)) return;
     for (const [name, child] of Object.entries(node.properties)) {
       if (!isRecord(child)) continue;
       const next = [...segments, name];

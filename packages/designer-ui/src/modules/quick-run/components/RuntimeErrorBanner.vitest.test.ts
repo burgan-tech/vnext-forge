@@ -73,6 +73,12 @@ describe('extractRuntimeErrorLines', () => {
 });
 
 describe('runtimeErrorHint', () => {
+  it('explains the runtime 0.0.108 array-item protection codes', () => {
+    expect(runtimeErrorHint('Instance:100056')).toContain('data mapping');
+    expect(runtimeErrorHint('Instance:100041')).toContain('another element');
+    expect(runtimeErrorHint('Validation:900010')).toContain('array items');
+  });
+
   it('explains the runtime 0.0.100 history and file codes', () => {
     const s = summarizeRuntimeError({
       code: 'RUNTIME_EXECUTION_FAILED',

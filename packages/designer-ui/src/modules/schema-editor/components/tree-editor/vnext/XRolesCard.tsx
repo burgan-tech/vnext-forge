@@ -1,3 +1,4 @@
+import { xRolesPlacementWarnings } from '../../../model/fieldProtection';
 import { type JsonPointer } from '../../../model/jsonPointer';
 import { setKeyword } from '../../../model/mutators';
 import { useSchemaEditorStore } from '../../../useSchemaEditorStore';
@@ -30,12 +31,18 @@ interface XRolesCardProps {
  *    | { allOf: [{ role }], grant } | { anyOf: [{ role }], grant }, …]
  *
  * The combinators need vnext-schema 0.0.55 / runtime 0.0.99.
+ *
+ * Runtime 0.0.108 applies x-roles on properties inside an array's `items`
+ * too (the field is hidden in every element) and warns at publish where it
+ * has no effect; the card shows the same warnings.
  */
 export function XRolesCard({ pointer }: XRolesCardProps) {
   const { node } = useSchemaNode(pointer);
+  const componentJson = useSchemaEditorStore((s) => s.componentJson);
   const updateComponent = useSchemaEditorStore((s) => s.updateComponent);
   const { enabled, toggle } = useVNextEnabled(pointer, 'x-roles', DEFAULT_VALUE);
   const value = normalizeRoleEntries(node?.['x-roles']);
+  const warnings = enabled ? xRolesPlacementWarnings(componentJson, pointer) : [];
 
   return (
     <VNextCardShell
@@ -43,7 +50,8 @@ export function XRolesCard({ pointer }: XRolesCardProps) {
       title="Roles"
       purpose="Role-scoped allow/deny grants. DENY overrides ALLOW. A grant names one role or an all-of / any-of group; roles can be static names or dynamic expressions."
       enabled={enabled}
-      onToggle={toggle}>
+      onToggle={toggle}
+      warning={warnings.length > 0 ? warnings.join(' ') : undefined}>
       {/* The same editor as every flow / function role surface. The schema
           component has no roleGrant definition of its own; the workflow
           schema of the same vnext-schema release stands in for x-roles. */}

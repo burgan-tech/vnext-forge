@@ -9,7 +9,7 @@ import { appendPointer, type JsonPointer } from '../../../model/jsonPointer';
 import { countCompositionItems } from '../../../model/compositionKeywords';
 import { getIndexAnalysis } from '../../../model/indexEligibility';
 import { moveProp, removeProp } from '../../../model/mutators';
-import { getNodeAt, getNodeType, getPropertyKeys, isObjectNode, isRequiredKey } from '../../../model/schemaNode';
+import { childPropertiesPointer, getNodeAt, getNodeType, getPropertyKeys, isRequiredKey } from '../../../model/schemaNode';
 import { useResolvedSelection, useSetSelection } from '../../../hooks/useSchemaSelection';
 import { useSchemaEditorStore } from '../../../useSchemaEditorStore';
 import { IndexBadge } from './IndexBadge';
@@ -44,7 +44,9 @@ export function PropertyTreeNode({ parentPointer, propertyKey, depth }: Property
   const node = getNodeAt(componentJson, pointer);
   const parentNode = getNodeAt(componentJson, parentPointer);
 
-  const expandable = isObjectNode(node) && getPropertyKeys(node).length > 0;
+  // An array lists its elements' fields (object-form items) under itself.
+  const childParent = childPropertiesPointer(componentJson, pointer);
+  const expandable = childParent !== null && getPropertyKeys(getNodeAt(componentJson, childParent)).length > 0;
   const [expanded, setExpanded] = useState(true);
 
   const isSelected = selection === pointer;
@@ -263,7 +265,7 @@ export function PropertyTreeNode({ parentPointer, propertyKey, depth }: Property
         )}
       </div>
 
-      {expandable && expanded ? <PropertyTree parentPointer={pointer} depth={depth + 1} /> : null}
+      {expandable && expanded && childParent ? <PropertyTree parentPointer={childParent} depth={depth + 1} /> : null}
     </div>
   );
 }

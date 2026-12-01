@@ -24,6 +24,8 @@ interface VNextCardShellProps {
   children: ReactNode;
   /** Optional inline validation message rendered under the body. */
   error?: ReactNode;
+  /** Optional inline warning (accepted by the runtime, but worth knowing) rendered under the body. */
+  warning?: ReactNode;
   /** Disables the toggle (e.g. when the keyword cannot apply to the node). */
   toggleDisabled?: boolean;
   /** Reason shown to the user when the toggle is disabled. */
@@ -47,6 +49,7 @@ export function VNextCardShell({
   onToggle,
   children,
   error,
+  warning,
   toggleDisabled = false,
   toggleDisabledReason,
 }: VNextCardShellProps) {
@@ -119,6 +122,12 @@ export function VNextCardShell({
 
       {showBody ? (
         <div className="space-y-3 border-t border-primary-border/40 px-3 py-3">{children}</div>
+      ) : null}
+
+      {warning ? (
+        <p className="border-t border-warning-border bg-warning-surface px-3 py-1.5 text-[10px] text-warning-text">
+          {warning}
+        </p>
       ) : null}
 
       {error ? (

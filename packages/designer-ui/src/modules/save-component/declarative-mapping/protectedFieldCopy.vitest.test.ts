@@ -37,6 +37,41 @@ describe('protectedPaths', () => {
   it('is empty without a schema', () => {
     expect(protectedPaths(undefined)).toEqual([]);
   });
+
+  it('lists fields inside array items at the array path (runtime 0.0.108)', () => {
+    expect(
+      protectedPaths({
+        type: 'object',
+        properties: {
+          documents: { type: 'array', items: { type: 'object', properties: { ssn: { type: 'string', 'x-encryption': { type: 'encrypt' } } } } },
+          codes: { type: 'array', items: { type: 'string', 'x-encryption': { type: 'hash' } } },
+        },
+      }),
+    ).toEqual([
+      { segments: ['documents', 'ssn'], type: 'encrypt' },
+      { segments: ['codes'], type: 'hash' },
+    ]);
+  });
+});
+
+describe('protectedCopyIssues with array items', () => {
+  const schema = {
+    type: 'object',
+    properties: {
+      note: { type: 'string' },
+      documents: { type: 'array', items: { type: 'object', properties: { ssn: { type: 'string', 'x-encryption': { type: 'encrypt' } } } } },
+    },
+  };
+
+  it('warns when an array holding an encrypted item field is copied to an unprotected path', () => {
+    const issues = protectedCopyIssues('taskOutput', { set: { '$.note': 'input.documents' } }, schema);
+    expect(issues).toHaveLength(1);
+    expect(issues[0].message).toContain('$.documents.ssn');
+  });
+
+  it('is silent when the array is written back to its own path', () => {
+    expect(protectedCopyIssues('taskOutput', { set: { '$.documents': 'input.documents' } }, schema)).toEqual([]);
+  });
 });
 
 describe('writePathSegments', () => {

@@ -1,5 +1,6 @@
 import { Checkbox } from '../../../../../ui/Checkbox';
 import { useFormReadOnly } from '../../../../../ui/FormReadOnlyContext';
+import { queryKeywordBlockedReason } from '../../../model/fieldProtection';
 import { type JsonPointer } from '../../../model/jsonPointer';
 import { setKeyword } from '../../../model/mutators';
 import { useSchemaEditorStore } from '../../../useSchemaEditorStore';
@@ -33,8 +34,10 @@ interface XFilterOperatorsCardProps {
 export function XFilterOperatorsCard({ pointer }: XFilterOperatorsCardProps) {
   const readOnly = useFormReadOnly();
   const { node } = useSchemaNode(pointer);
+  const componentJson = useSchemaEditorStore((s) => s.componentJson);
   const updateComponent = useSchemaEditorStore((s) => s.updateComponent);
   const { enabled, toggle } = useVNextEnabled(pointer, 'x-filterOperators', DEFAULT_VALUE);
+  const blockedReason = queryKeywordBlockedReason(componentJson, pointer, 'x-filterOperators');
   const { known, unknown: preserved, legacy } = splitOperators(node?.['x-filterOperators']);
   const selected = new Set<string>(known);
 
@@ -58,8 +61,12 @@ export function XFilterOperatorsCard({ pointer }: XFilterOperatorsCardProps) {
       purpose="Operators the runtime accepts when instances are filtered by this field. Turn off the card to remove all operators (field becomes unfilterable)."
       enabled={enabled}
       onToggle={toggle}
+      toggleDisabled={!enabled && blockedReason !== null}
+      toggleDisabledReason={blockedReason ?? undefined}
       error={
-        invalid ? (
+        enabled && blockedReason ? (
+          blockedReason
+        ) : invalid ? (
           <span className="flex flex-wrap items-center gap-2">
             <span>
               The runtime rejects these at publish:{' '}
