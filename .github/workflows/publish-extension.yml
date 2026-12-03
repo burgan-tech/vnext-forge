@@ -1,7 +1,7 @@
 name: Publish VS Code Extension
 
 # Publishes burgan-tech.vnext-forge-studio to the Visual Studio Marketplace on
-# every merge to main, using Marketplace Trusted Publishing (GitHub OIDC) — no
+# every merge to main (unless the merged PR says `[skip ci]`, see the gate job), using Marketplace Trusted Publishing (GitHub OIDC) — no
 # PAT / secret is stored in this repository.
 #
 # The Marketplace trusted publishing policy must match this file exactly:
@@ -36,10 +36,54 @@ env:
   VSCE_VERSION: 4.1.1
 
 jobs:
+  # Batch releases: a merged PR whose title or description contains `[skip ci]`
+  # (or `[ci skip]`, case-insensitive) does not publish. The next merge without
+  # the marker publishes everything since the last release — the version comes
+  # from the Marketplace and `--generate-notes` covers every PR since the last
+  # tag. A manual `workflow_dispatch` run always publishes.
+  gate:
+    name: Check skip marker
+    runs-on: ubuntu-latest
+    if: github.repository == 'burgan-tech/vnext-forge' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      skip: ${{ steps.check.outputs.skip }}
+    steps:
+      - name: Look for [skip ci] in the merged PR
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "push" ]; then
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # PR(s) associated with the pushed commit; prefer the one merged as this SHA.
+          text=$(gh api "repos/${REPO}/commits/${SHA}/pulls" --jq '
+            ([.[] | select(.merge_commit_sha == env.SHA)] + .)[0]
+            | if . == null then "" else "#\(.number)\n\(.title)\n\(.body // "")" end')
+          if [ -z "$text" ]; then
+            echo "No PR found for ${SHA}; publishing."
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          elif printf '%s' "$text" | grep -qiE '\[(skip ci|ci skip)\]'; then
+            pr=$(printf '%s' "$text" | head -n1)
+            echo "PR ${pr} contains [skip ci]; skipping publish."
+            echo "Skipped: PR ${pr} contains \`[skip ci]\`." >> "$GITHUB_STEP_SUMMARY"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
   publish:
     name: Build and publish
     runs-on: ubuntu-latest
-    if: github.repository == 'burgan-tech/vnext-forge' && github.ref == 'refs/heads/main'
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
     permissions:
       contents: write # create the extension-v* tag and GitHub Release
       id-token: write # GitHub OIDC token for Marketplace trusted publishing
