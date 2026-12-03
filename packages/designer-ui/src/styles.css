@@ -190,10 +190,15 @@
   --color-wizard: #f97316;
 
   /* ── Trigger type colors ── */
-  --color-trigger-manual: #6366f1;
+  /* Manual transitions — pastel pink (pink-400) so the most common edge
+   * type reads clearly on the light canvas instead of blending in as grey. */
+  --color-trigger-manual: #f472b6;
   --color-trigger-auto: #10b981;
   --color-trigger-scheduled: #f59e0b;
   --color-trigger-event: #8b5cf6;
+  /* Hovered transition — sky, a hue no trigger type uses, so the edge
+   * under the cursor stands out from every trigger colour. */
+  --color-edge-hover: #0284c7; /* sky-600 */
 
   /* ── App chrome (persistent dark shell — activity bar, dark panels) ── */
   --color-chrome: #0f172a;
@@ -422,9 +427,11 @@ html.dark {
 
   /* ── Edge / transition colors — brighter for dark canvas ── */
   --color-final-terminated: #94a3b8; /* slate-400 */
+  --color-trigger-manual: #f9a8d4; /* pink-300 */
   --color-trigger-auto: #34d399; /* emerald-400 */
   --color-trigger-scheduled: #fbbf24; /* amber-400 */
   --color-trigger-event: #a78bfa; /* violet-400 */
+  --color-edge-hover: #38bdf8; /* sky-400 */
 }
 
 /* ── Dark mode: scrollbar — yüzey üzerinde görünür ama gürültüsüz ── */

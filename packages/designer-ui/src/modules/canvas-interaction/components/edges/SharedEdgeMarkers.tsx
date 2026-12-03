@@ -36,8 +36,8 @@ interface MarkerDef {
 }
 
 const MARKERS: readonly MarkerDef[] = [
-  // Manual / default — terminated palette (most-used edges).
-  { id: 'vf-marker-manual', fill: 'var(--color-final-terminated)' },
+  // Manual — pastel pink (most-used edges).
+  { id: 'vf-marker-manual', fill: 'var(--color-trigger-manual)' },
   // Auto trigger — emerald. Same hue as the auto edge stroke.
   { id: 'vf-marker-auto', fill: 'var(--color-trigger-auto)' },
   // Auto + default kind (triggerKind === 10) — muted slate.
@@ -48,6 +48,9 @@ const MARKERS: readonly MarkerDef[] = [
   { id: 'vf-marker-event', fill: 'var(--color-trigger-event)' },
   // Shared transition — terminated palette (matches the dashed shared stroke).
   { id: 'vf-marker-shared', fill: 'var(--color-final-terminated)' },
+  // Hovered edge — swapped in by CSS (`marker-end`) in canvas-overrides.css
+  // so the arrowhead follows the hover stroke colour.
+  { id: 'vf-marker-hover', fill: 'var(--color-edge-hover)' },
 ];
 
 /**
