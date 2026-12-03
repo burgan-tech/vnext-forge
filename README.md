@@ -182,6 +182,24 @@ pnpm --filter vnext-forge-studio package
 code --install-extension apps/extension/vnext-forge-studio-0.1.0.vsix
 ```
 
+### Automated Marketplace release (GitHub Actions)
+
+Every merge to `main` publishes a new extension version to the Visual Studio
+Marketplace (`.github/workflows/publish-extension.yml`). The version is the
+higher of `apps/extension/package.json` and the latest Marketplace version plus
+one patch, and a GitHub Release tagged `extension-v<version>` carries the VSIX.
+
+**Batching several PRs into one release:** put `[skip ci]` (or `[ci skip]`,
+case-insensitive) in the PR description or title. Merging that PR publishes
+nothing; the next merge without the marker publishes everything merged since
+the last release, and its release notes list all of those PRs.
+
+- The marker must keep its square brackets; plain `skip ci` does not count.
+- A marker in the PR **title** also ends up in the merge commit message, so
+  GitHub doesn't start the workflow at all. The result is the same: no release.
+- To release a batch without another PR, run the workflow manually (Actions →
+  *Publish VS Code Extension* → *Run workflow*). Manual runs always publish.
+
 ---
 
 ## Desktop App (Electron)
