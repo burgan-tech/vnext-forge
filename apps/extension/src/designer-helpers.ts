@@ -47,10 +47,13 @@ export async function resolveProjectForFile(
   deps: { detector: VnextWorkspaceDetector; projectService: ProjectService },
   opts?: { componentDomain?: string; text?: string },
 ): Promise<ResolvedProjectForFile | null> {
-  const root = deps.detector.findOwningRoot(fsPath)
+  const root = await deps.detector.ensureRootForPath(fsPath)
   if (!root) {
+    const outside = await deps.detector.findSolutionFileOutsideWorkspace(fsPath)
     void vscode.window.showWarningMessage(
-      'vnext-forge-studio: The selected file is not inside a vnext workspace (no vnext.config.json found).',
+      outside
+        ? `vnext-forge-studio: Found ${outside}, but it is outside the open workspace folder. Open ${path.dirname(outside)} (or add it to the workspace) to use vNext Forge.`
+        : 'vnext-forge-studio: The selected file is not inside a vnext workspace (no vnext.config.json found in its folder or any parent folder of the workspace).',
     )
     return null
   }

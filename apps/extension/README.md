@@ -157,7 +157,7 @@ When editing `.csx` files in the VS Code text editor, type a prefix and press `T
 
 | Issue | Solution |
 |-------|----------|
-| Extension does not activate | Verify `vnext.config.json` exists at workspace root; reload window |
+| Extension does not activate | Verify `vnext.config.json` exists in the workspace (at the root or in a subfolder such as a git submodule; `node_modules`, `.git`, `bin`, `obj` and `dist` are skipped); reload window |
 | Runtime connection failed | Check environment URL in Forge Tools → Environments; verify runtime is running |
 | C# IntelliSense not working | Ensure `vnextForge.lsp.autoInstall` is `true`; check **vnext-forge-studio:csx-native-lsp** Output channel |
 | Canvas not rendering | Reload webviews; verify workflow JSON is valid |

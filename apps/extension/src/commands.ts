@@ -588,7 +588,7 @@ async function forgeComponentCreateByKind(
   let config: VnextWorkspaceConfig;
 
   if (folderPath) {
-    root = deps.detector.findOwningRoot(folderPath);
+    root = await deps.detector.ensureRootForPath(folderPath, { isDirectory: true });
     if (!root) {
       void vscode.window.showErrorMessage('vnext-forge-studio: Not inside a vNext workspace.');
       return;

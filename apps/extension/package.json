@@ -20,6 +20,8 @@
   "activationEvents": [
     "workspaceContains:vnext.config.json",
     "workspaceContains:vnext.*.config.json",
+    "workspaceContains:**/vnext.config.json",
+    "workspaceContains:**/vnext.*.config.json",
     "onLanguage:csharp",
     "onCustomEditor:vnextForge.componentEditor",
     "onView:vnextForge.tools.globalSettings",

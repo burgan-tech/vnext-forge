@@ -111,7 +111,7 @@ export class VnextComponentCustomTextEditorProvider implements vscode.CustomText
     }
 
     const target = uri.fsPath
-    const root = this.detector.findOwningRoot(target)
+    const root = await this.detector.ensureRootForPath(target)
     if (!root) {
       await this.openInTextEditor(uri, webviewPanel)
       return
