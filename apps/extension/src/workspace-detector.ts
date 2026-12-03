@@ -15,6 +15,17 @@ import {
 } from '@vnext-forge-studio/services-core';
 
 import { baseLogger } from './shared/logger.js';
+import {
+  ancestorDirsAbove,
+  ancestorDirsWithin,
+  candidateRootDirs,
+  containingWorkspaceFolder,
+  dirKey,
+  isRelevantSolutionFileEvent,
+  SOLUTION_FILE_EXCLUDE_GLOB,
+  SOLUTION_FILE_GLOB,
+  SOLUTION_FILE_SCAN_LIMIT,
+} from './solution-root-discovery.js';
 
 export const VNEXT_CONTEXT_KEY = 'vnextForge.isVnextWorkspace';
 
@@ -22,7 +33,8 @@ export const VNEXT_CONTEXT_KEY = 'vnextForge.isVnextWorkspace';
 const REFRESH_DEBOUNCE_MS = 200;
 
 /**
- * One VS Code workspace folder that holds at least one solution file.
+ * One folder that holds at least one solution file: a VS Code workspace folder
+ * or a folder below one (nested domain, e.g. a git submodule in a superproject).
  *
  * `configPath` is kept for callers that only know about the default
  * `vnext.config.json`; it points at that file even when it does not exist
@@ -48,39 +60,66 @@ export interface ResolvedSolution {
   issues: SolutionIssue[];
 }
 
+/** Scan one directory for solution files; `null` when it holds none or cannot be read. */
+async function scanRootDir(fsAdapter: FileSystemAdapter, dir: string): Promise<VnextWorkspaceRoot | null> {
+  try {
+    const scan = await scanSolutionRoot(fsAdapter, dir);
+    if (scan.solutions.length === 0) return null;
+    return {
+      folderUri: vscode.Uri.file(dir),
+      folderPath: dir,
+      configPath: path.join(dir, CONFIG_FILE),
+      solutions: scan.solutions,
+      issues: scan.issues,
+      ...(scan.defaultSolution ? { defaultSolution: scan.defaultSolution } : {}),
+    };
+  } catch (error) {
+    baseLogger.error(
+      { folder: dir, error: (error as Error).message },
+      'Failed to scan folder for solution files',
+    );
+    return null;
+  }
+}
+
+/** Solution files anywhere below the open workspace folders (excluding dependency / build folders). */
+async function findNestedSolutionFiles(): Promise<string[]> {
+  if ((vscode.workspace.workspaceFolders ?? []).length === 0) return [];
+  try {
+    const uris = await vscode.workspace.findFiles(
+      SOLUTION_FILE_GLOB,
+      SOLUTION_FILE_EXCLUDE_GLOB,
+      SOLUTION_FILE_SCAN_LIMIT,
+    );
+    if (uris.length >= SOLUTION_FILE_SCAN_LIMIT) {
+      baseLogger.warn(
+        { limit: SOLUTION_FILE_SCAN_LIMIT },
+        'Nested solution-file scan hit its limit; some vNext domains may not be detected until a file in them is opened',
+      );
+    }
+    return uris.filter((uri) => uri.scheme === 'file').map((uri) => uri.fsPath);
+  } catch (error) {
+    baseLogger.warn({ error: (error as Error).message }, 'Nested solution-file scan failed');
+    return [];
+  }
+}
+
 /**
- * Scan all open workspace folders for solution files (`vnext.config.json`,
- * `vnext.<domain>.config.json`). Folders are scanned in parallel; a folder
- * qualifies as a vNext root when it holds at least one solution file, valid or not.
+ * Detect every vNext solution root in the open workspace. A root is a folder
+ * holding at least one solution file (`vnext.config.json`,
+ * `vnext.<domain>.config.json`), valid or not. Candidates are each workspace
+ * folder itself, every folder below one that holds a solution file (monorepo /
+ * git submodule layouts, issue #82), and `extraDirs` found by the upward lookup
+ * from a file. Candidates are scanned in parallel; workspace folders come first.
  */
 export async function detectVnextWorkspaceRoots(
   fsAdapter: FileSystemAdapter,
+  extraDirs: readonly string[] = [],
 ): Promise<VnextWorkspaceRoot[]> {
-  const folders = vscode.workspace.workspaceFolders ?? [];
-  const scanned = await Promise.all(
-    folders.map(async (folder) => {
-      const folderPath = folder.uri.fsPath;
-      try {
-        const scan = await scanSolutionRoot(fsAdapter, folderPath);
-        if (scan.solutions.length === 0) return null;
-        const root: VnextWorkspaceRoot = {
-          folderUri: folder.uri,
-          folderPath,
-          configPath: path.join(folderPath, CONFIG_FILE),
-          solutions: scan.solutions,
-          issues: scan.issues,
-          ...(scan.defaultSolution ? { defaultSolution: scan.defaultSolution } : {}),
-        };
-        return root;
-      } catch (error) {
-        baseLogger.error(
-          { folder: folderPath, error: (error as Error).message },
-          'Failed to scan workspace folder for solution files',
-        );
-        return null;
-      }
-    }),
-  );
+  const folders = (vscode.workspace.workspaceFolders ?? []).map((folder) => folder.uri.fsPath);
+  const nestedFiles = await findNestedSolutionFiles();
+  const dirs = candidateRootDirs(folders, nestedFiles, extraDirs);
+  const scanned = await Promise.all(dirs.map((dir) => scanRootDir(fsAdapter, dir)));
   return scanned.filter((root): root is VnextWorkspaceRoot => root !== null);
 }
 
@@ -134,14 +173,16 @@ export class VnextWorkspaceDetector implements vscode.Disposable {
   private readonly onDidChangeEmitter = new vscode.EventEmitter<VnextWorkspaceRoot[]>();
   private refreshTimer: NodeJS.Timeout | undefined;
   private refreshQueue: Promise<void> = Promise.resolve();
+  /** Roots found by the upward lookup from a file (`ensureRootForPath`), keyed by `dirKey`. */
+  private readonly extraRootDirs = new Map<string, string>();
 
   readonly onDidChange = this.onDidChangeEmitter.event;
 
   constructor(fsAdapter: FileSystemAdapter) {
     this.fs = fsAdapter;
     // `vnext*.config.json` over-matches (e.g. `vnext-foo.config.json`); the
-    // handler narrows to real solution file names at a workspace root.
-    this.watcher = vscode.workspace.createFileSystemWatcher('**/vnext*.config.json');
+    // handler narrows to real solution file names inside a workspace folder.
+    this.watcher = vscode.workspace.createFileSystemWatcher(SOLUTION_FILE_GLOB);
     this.disposables.push(
       this.watcher,
       this.watcher.onDidCreate((uri) => this.onSolutionFileEvent(uri)),
@@ -162,6 +203,52 @@ export class VnextWorkspaceDetector implements vscode.Disposable {
 
   findOwningRoot(targetFsPath: string): VnextWorkspaceRoot | undefined {
     return findOwningRoot(targetFsPath, this.roots);
+  }
+
+  /**
+   * `findOwningRoot`, plus an upward lookup when no detected root owns the
+   * path: walk from the file's folder up to its workspace folder and adopt the
+   * nearest folder holding a solution file as a root. Covers domains the
+   * startup scan missed (scan limit, excluded folder names, a config created
+   * before the watcher saw it). Pass `isDirectory` for folder targets.
+   */
+  async ensureRootForPath(
+    targetFsPath: string,
+    opts?: { isDirectory?: boolean },
+  ): Promise<VnextWorkspaceRoot | undefined> {
+    const existing = this.findOwningRoot(targetFsPath);
+    if (existing) return existing;
+
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+    const folder = containingWorkspaceFolder(folders, targetFsPath);
+    if (!folder) return undefined;
+
+    for (const dir of ancestorDirsWithin(targetFsPath, folder, opts?.isDirectory ?? false)) {
+      const root = await scanRootDir(this.fs, dir);
+      if (!root) continue;
+      this.extraRootDirs.set(dirKey(dir), dir);
+      baseLogger.info({ folder: dir, file: targetFsPath }, 'vnext solution root found by upward lookup');
+      await this.refresh();
+      return this.findOwningRoot(targetFsPath);
+    }
+    return undefined;
+  }
+
+  /**
+   * When no root owns a path, look a few folders *above* its workspace folder
+   * for a solution file that exists but cannot be used. Returns that file's
+   * path so the warning can name it, else `undefined`.
+   */
+  async findSolutionFileOutsideWorkspace(targetFsPath: string): Promise<string | undefined> {
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+    const folder = containingWorkspaceFolder(folders, targetFsPath);
+    if (!folder) return undefined;
+    for (const dir of ancestorDirsAbove(folder)) {
+      const root = await scanRootDir(this.fs, dir);
+      const first = root?.defaultSolution ?? root?.solutions[0];
+      if (first) return path.join(dir, first.fileName);
+    }
+    return undefined;
   }
 
   /**
@@ -214,14 +301,19 @@ export class VnextWorkspaceDetector implements vscode.Disposable {
     }, REFRESH_DEBOUNCE_MS);
   }
 
-  /** Re-scan every workspace folder. Concurrent calls are serialized. */
+  /** Re-scan every workspace folder and nested root. Concurrent calls are serialized. */
   refresh(): Promise<void> {
     this.refreshQueue = this.refreshQueue.then(() => this.doRefresh());
     return this.refreshQueue;
   }
 
   private async doRefresh(): Promise<void> {
-    this.roots = await detectVnextWorkspaceRoots(this.fs);
+    this.roots = await detectVnextWorkspaceRoots(this.fs, [...this.extraRootDirs.values()]);
+    // Forget upward-lookup roots whose solution files are gone.
+    const live = new Set(this.roots.map((root) => dirKey(root.folderPath)));
+    for (const key of [...this.extraRootDirs.keys()]) {
+      if (!live.has(key)) this.extraRootDirs.delete(key);
+    }
     const isVnext = this.roots.length > 0;
     await vscode.commands.executeCommand('setContext', VNEXT_CONTEXT_KEY, isVnext);
     for (const root of this.roots) {
@@ -243,12 +335,9 @@ export class VnextWorkspaceDetector implements vscode.Disposable {
   }
 
   private onSolutionFileEvent(uri: vscode.Uri): void {
-    if (!isSolutionFileName(path.basename(uri.fsPath))) return;
-    const dir = path.resolve(path.dirname(uri.fsPath));
-    const isWorkspaceRoot = (vscode.workspace.workspaceFolders ?? []).some(
-      (folder) => path.resolve(folder.uri.fsPath) === dir,
-    );
-    if (!isWorkspaceRoot) return;
+    if (uri.scheme !== 'file') return;
+    const folders = (vscode.workspace.workspaceFolders ?? []).map((f) => f.uri.fsPath);
+    if (!isRelevantSolutionFileEvent(folders, uri.fsPath)) return;
     this.scheduleRefresh();
   }
 

@@ -68,13 +68,13 @@ export async function publishWorkflowFile(
   }
 
   const normalized = path.normalize(rawPath);
-  const root = detector.findOwningRoot(normalized);
+  const root = await detector.ensureRootForPath(normalized);
   if (!root) {
     logger?.warn({ path: normalized }, 'publishWorkflowFile rejected: path outside every vNext root');
     return {
       ok: false,
       reason:
-        'File is not inside a vNext workspace root (no vnext*.config.json found in a parent workspace folder).',
+        'File is not inside a vNext workspace root (no vnext*.config.json found in its folder or any parent folder of the workspace).',
     };
   }
 
