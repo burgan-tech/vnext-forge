@@ -53,7 +53,7 @@ interface TransitionEdgeData {
 function getEdgeColor(triggerType: number, triggerKind: number, isShared: boolean): string {
   if (isShared) return 'var(--color-final-terminated)';
   switch (triggerType) {
-    case 0: return 'var(--color-final-terminated)';
+    case 0: return 'var(--color-trigger-manual)';
     case 1:
       if (triggerKind === 10) return 'var(--color-muted-border)';
       return 'var(--color-trigger-auto)';
@@ -527,7 +527,7 @@ export const TransitionEdge = memo(function TransitionEdge(props: EdgeProps) {
           strokeWidth: executionStrokeWidth,
           opacity: executionOpacity,
           strokeDasharray: animated ? '6 4' : dash,
-          transition: 'stroke-width 0.15s ease, filter 0.15s ease',
+          transition: 'stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease',
           vectorEffect,
           animation: animated ? 'vf-edge-dash-flow 0.8s linear infinite' : undefined,
           ['--vf-edge-hover-w' as string]: hoverStrokeWidth,

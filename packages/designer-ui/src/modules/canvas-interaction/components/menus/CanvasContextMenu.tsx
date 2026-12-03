@@ -152,7 +152,7 @@ export function EdgeContextMenu({ position, sourceStateKey, transitionKey, onClo
     >
       <div className="px-3 py-1 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground truncate">{transitionKey}</div>
       <div className="px-3 py-1 text-[10px] text-muted-foreground font-medium">Trigger Type</div>
-      <MenuItem label="Manual" color="bg-final-terminated" indent onClick={() => { onChangeTrigger(sourceStateKey, transitionKey, 0); onClose(); }} disabled={historyNone} />
+      <MenuItem label="Manual" color="bg-trigger-manual" indent onClick={() => { onChangeTrigger(sourceStateKey, transitionKey, 0); onClose(); }} disabled={historyNone} />
       <MenuItem label="Auto" color="bg-trigger-auto" indent onClick={() => { onChangeTrigger(sourceStateKey, transitionKey, 1); onClose(); }} />
       <MenuItem label="Scheduled" color="bg-trigger-scheduled" indent onClick={() => { onChangeTrigger(sourceStateKey, transitionKey, 2); onClose(); }} disabled={historyNone} />
       <MenuItem label="Event" color="bg-trigger-event" indent onClick={() => { onChangeTrigger(sourceStateKey, transitionKey, 3); onClose(); }} disabled={historyNone} />
