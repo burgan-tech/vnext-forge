@@ -277,12 +277,16 @@ export class MessageRouter {
       return;
     }
 
+    // Open beside the webview that asked for it (designer / monitor) so the
+    // canvas stays visible next to the script instead of being covered by a
+    // new tab in the same editor group (#50).
+    const viewColumn = vscode.ViewColumn.Beside;
     try {
       const document = await vscode.workspace.openTextDocument(uri);
-      await vscode.window.showTextDocument(document, { preview: false });
+      await vscode.window.showTextDocument(document, { preview: false, viewColumn });
     } catch {
       try {
-        await vscode.commands.executeCommand('vscode.open', uri);
+        await vscode.commands.executeCommand('vscode.open', uri, { preview: false, viewColumn });
       } catch (error) {
         this.deps.logger.warn(
           { path: normalized, err: (error as Error).message } as Record<string, unknown>,
